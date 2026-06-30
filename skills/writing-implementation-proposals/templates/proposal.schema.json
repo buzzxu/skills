@@ -1,0 +1,58 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Implementation Proposal spec consumed by scripts/build_docx.py",
+  "type": "object",
+  "required": ["title", "requirements"],
+  "properties": {
+    "title": { "type": "string", "description": "方案名称（不含“· 实现方案”后缀，脚本自动加）" },
+    "font": { "type": "string", "description": "正文中文字体，默认 微软雅黑" },
+    "mono_font": { "type": "string", "description": "代码字体，默认 Consolas" },
+    "requirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string" },
+          "summary": { "type": "string", "description": "1.1 需求说明：背景/目标/角色/可验收结果（不单列范围/包含/不包含）" },
+          "approach": { "type": "string", "description": "1.2 总体方案" },
+          "decisions": {
+            "type": "array",
+            "description": "关键设计选择，每项是一句自然的话（某核心点用了什么方案、为什么），像工程师口述；渲染为正文 bullet，不是三列表格，不要用「X采用Y，Z」这种模板句式",
+            "items": { "type": "string" }
+          },
+          "details": { "type": "string", "description": "详细实现说明（可含兼容处理；像工程师叙述，不用模板化小标题）" },
+          "edge_cases": { "type": "string", "description": "异常/边界情况，渲染为业务实现下的正文段落（不加“边界与异常”等标签）" },
+          "flow_svg": { "type": ["string", "null"], "description": "业务流程图 SVG 路径（相对 spec 目录或绝对）；缺省显示占位框" },
+          "dataflow_svg": { "type": ["string", "null"], "description": "数据流图 SVG 路径；缺省显示占位框" },
+          "apis": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "method", "path"],
+              "properties": {
+                "name": { "type": "string" },
+                "method": { "type": "string", "enum": ["GET", "POST", "PUT", "DELETE", "PATCH"] },
+                "path": { "type": "string" },
+                "note": { "type": "string" },
+                "request": {
+                  "type": "array",
+                  "description": "请求参数，每项 [字段, 类型, 必填, 说明]",
+                  "items": { "type": "array", "items": { "type": "string" } }
+                },
+                "response": { "type": ["string", "null"], "description": "响应示例 JSON 字符串" }
+              }
+            }
+          },
+          "db_changes": {
+            "type": "array",
+            "description": "数据库变更，每项 [表, 变更类型, 字段/索引, 说明]",
+            "items": { "type": "array", "items": { "type": "string" }, "minItems": 4, "maxItems": 4 }
+          },
+          "ddl": { "type": ["string", "null"], "description": "结构变更 / 回填 SQL；仅在有真实 DDL/DML 时填写，无变更留空" },
+          "rollback": { "type": "string", "description": "回滚说明，渲染为数据库变更下的正文段落（不加“回滚预案”等标签）" }
+        }
+      }
+    }
+  }
+}

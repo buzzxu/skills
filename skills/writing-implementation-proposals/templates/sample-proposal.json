@@ -1,0 +1,59 @@
+{
+  "title": "示例方案",
+  "requirements": [
+    {
+      "name": "门店属性筛选（咖啡机 / 小程序）",
+      "summary": "运营需要按门店是否有咖啡机、是否有小程序来筛选门店与订单，并在商品维度按支持范围过滤，以支撑分场景的海报投放。",
+      "scope_in": ["门店/订单列表按属性筛选", "商品支持范围过滤", "Excel 批量导入咖啡机属性"],
+      "scope_out": ["不拆分门店表单 JSON", "前端页面由前端手动调整"],
+      "approach": "在 t_store_form 增加普通列承载门店属性，列表与过滤走稳定 SQL 条件；商品维度复用统一的支持范围枚举。",
+      "decisions": [
+        ["属性存储方式", "普通列而非 JSON 索引", "列表/订单需稳定 SQL 条件与索引，普通列表达业务最终状态"],
+        ["商品支持范围", "统一 SupportScope 枚举", "咖啡机/小程序复用同一枚举，避免重复定义"]
+      ],
+      "details": "门店同步主写入点按非空值回写普通列；H5 商品列表/详情/下单链路按门店属性二次校验；缓存 key 纳入属性维度。",
+      "edge_cases": "门店未同步表单记录时按“全部支持”放行；属性为 NULL 时筛选不命中、商品过滤按不支持处理。",
+      "flow_svg": "../assets/flow-example.svg",
+      "dataflow_svg": "../assets/dataflow-example.svg",
+      "apis": [
+        {
+          "name": "门店列表（新增筛选）",
+          "method": "GET",
+          "path": "/shop/list",
+          "note": "新增 hasCoffeeMachine、hasMiniProgram 两个可空筛选参数。",
+          "request": [
+            ["hasCoffeeMachine", "boolean", "否", "true=有 / false=无 / 不传=不过滤"],
+            ["hasMiniProgram", "boolean", "否", "true=有 / false=无 / 不传=不过滤"]
+          ],
+          "response": "{\n  \"code\": 0,\n  \"data\": { \"list\": [ { \"shopCode\": \"S001\", \"hasCoffeeMachine\": true } ] },\n  \"msg\": \"ok\"\n}"
+        }
+      ],
+      "db_changes": [
+        ["t_store_form", "新增列 + 索引", "has_coffee_machine", "是否有咖啡机：1/0/NULL"],
+        ["t_product", "新增列", "coffee_machine_support", "咖啡机支持范围：0全部/1仅支持/2不支持"]
+      ],
+      "ddl": "-- 门店属性\nALTER TABLE `t_store_form`\n  ADD COLUMN `has_coffee_machine` TINYINT(1) NULL COMMENT '是否有咖啡机：1=是 0=否 NULL=未知' AFTER `form_json`,\n  ADD INDEX `idx_store_form_coffee` (`has_coffee_machine`);",
+      "rollback": "新增列可直接 DROP；商品默认 0=全部，不改变现有可见性，可安全回滚。"
+    },
+    {
+      "name": "售后换货生成换货订单",
+      "summary": "售后单类型为换货、审核通过后，自动生成一张关联原订单的 0 元换货订单并进入待发货。",
+      "scope_in": ["审核通过自动建单", "原订单号-序号编号", "复用导出/发货链路"],
+      "scope_out": ["不新增换货订单主表", "换货单不走外部履约"],
+      "approach": "抽出独立换货建单能力，从售后审核分支调用，审核与建单同事务、幂等。",
+      "decisions": [
+        ["建单位置", "独立 ExchangeOrderCreator", "审核与建单职责分离，集中处理编号与幂等"]
+      ],
+      "details": "换货单 sale_type=3、金额 0、状态待发货；编号按 origin_order_id 扫描最大后缀 +1；外部推送按 sale_type=3 跳过。",
+      "edge_cases": "原订单不存在/明细为空则回滚；订单号冲突重扫一次重试；换货单禁止再次售后。",
+      "flow_svg": null,
+      "dataflow_svg": null,
+      "apis": [],
+      "db_changes": [
+        ["t_order", "新增列 + 索引", "origin_order_id", "原订单ID，换货订单关联源订单"]
+      ],
+      "ddl": "ALTER TABLE `t_order`\n  ADD COLUMN `origin_order_id` BIGINT NULL COMMENT '原订单ID，换货订单关联源订单' AFTER `id`,\n  ADD INDEX `idx_origin_order` (`origin_order_id`);",
+      "rollback": "新增列向后兼容，旧数据不受影响；建单失败整体回滚审核事务。"
+    }
+  ]
+}
